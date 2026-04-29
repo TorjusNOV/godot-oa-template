@@ -1,0 +1,11 @@
+[gd_scene format=3 uid="uid://dwwm7bbwhmdk"]
+
+[ext_resource type="Script" path="res://main.gd" id="1_main"]
+[ext_resource type="Script" path="res://project_ipc_bridge.gd" id="2_bridge"]
+
+[node name="Main" type="Node"]
+script = ExtResource("1_main")
+
+[node name="ProjectIPCBridge" type="Node" parent="."]
+script = ExtResource("2_bridge")
+enabled = true
