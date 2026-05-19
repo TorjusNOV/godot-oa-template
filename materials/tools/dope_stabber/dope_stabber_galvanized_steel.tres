@@ -1,0 +1,154 @@
+[gd_resource type="ShaderMaterial" format=3 uid="uid://nesidhu4unmh"]
+
+[sub_resource type="Shader" id="Shader_galvanized_steel"]
+code = "shader_type spatial;
+render_mode depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
+
+uniform vec4 base_color : source_color = vec4(0.62, 0.65, 0.64, 1.0);
+uniform vec4 dark_zinc : source_color = vec4(0.36, 0.39, 0.39, 1.0);
+uniform vec4 bright_zinc : source_color = vec4(0.86, 0.88, 0.84, 1.0);
+uniform float spangle_scale : hint_range(2.0, 120.0, 1.0) = 24.0;
+uniform float spangle_contrast : hint_range(0.0, 1.0, 0.01) = 0.52;
+uniform float fine_grain_scale : hint_range(10.0, 240.0, 1.0) = 86.0;
+uniform float fine_grain_strength : hint_range(0.0, 0.25, 0.01) = 0.08;
+uniform float metalness : hint_range(0.0, 1.0, 0.01) = 1.0;
+uniform float surface_roughness : hint_range(0.0, 1.0, 0.01) = 0.47;
+uniform float triplanar_sharpness : hint_range(1.0, 12.0, 0.25) = 4.0;
+uniform float spangle_normal_strength : hint_range(0.0, 0.8, 0.01) = 0.32;
+uniform float spangle_polish_variation : hint_range(0.0, 0.35, 0.01) = 0.12;
+
+varying vec3 object_position;
+varying vec3 object_normal;
+
+float hash12(vec2 p) {
+	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+	p3 += dot(p3, p3.yzx + 33.33);
+	return fract((p3.x + p3.y) * p3.z);
+}
+
+vec2 hash22(vec2 p) {
+	float n = hash12(p);
+	return vec2(n, hash12(p + n + 19.19));
+}
+
+float value_noise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	vec2 u = f * f * (3.0 - 2.0 * f);
+
+	float a = hash12(i);
+	float b = hash12(i + vec2(1.0, 0.0));
+	float c = hash12(i + vec2(0.0, 1.0));
+	float d = hash12(i + vec2(1.0, 1.0));
+
+	return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+
+vec4 spangle_sample(vec2 p) {
+	vec2 cell = floor(p);
+	vec2 local = fract(p);
+
+	float closest = 8.0;
+	float cell_tint = 0.0;
+	vec2 winner_cell = vec2(0.0);
+
+	for (int y = -1; y <= 1; y++) {
+		for (int x = -1; x <= 1; x++) {
+			vec2 offset = vec2(float(x), float(y));
+			vec2 neighbor = cell + offset;
+			vec2 point = offset + hash22(neighbor) - local;
+			float dist = dot(point, point);
+			if (dist < closest) {
+				closest = dist;
+				cell_tint = hash12(neighbor + 7.17);
+				winner_cell = neighbor;
+			}
+		}
+	}
+
+	vec2 raw_tilt = vec2(
+		hash12(winner_cell + 23.71),
+		hash12(winner_cell + 61.49)
+	) * 2.0 - 1.0;
+	vec2 tilt = raw_tilt / max(length(raw_tilt), 0.0001);
+	tilt *= mix(0.35, 1.0, hash12(winner_cell + 97.33));
+
+	return vec4(cell_tint, tilt.x, tilt.y, hash12(winner_cell + 131.13));
+}
+
+vec3 triplanar_weights(vec3 normal) {
+	vec3 weights = pow(abs(normal), vec3(triplanar_sharpness));
+	return weights / max(weights.x + weights.y + weights.z, 0.0001);
+}
+
+vec4 triplanar_spangle(vec3 position, vec3 normal) {
+	vec3 weights = triplanar_weights(normal);
+	vec4 yz = spangle_sample(position.yz * spangle_scale);
+	vec4 xz = spangle_sample(position.xz * spangle_scale);
+	vec4 xy = spangle_sample(position.xy * spangle_scale);
+
+	float tint = yz.x * weights.x + xz.x * weights.y + xy.x * weights.z;
+	vec3 tilt = vec3(0.0);
+	tilt += vec3(0.0, yz.y, yz.z) * weights.x;
+	tilt += vec3(xz.y, 0.0, xz.z) * weights.y;
+	tilt += vec3(xy.y, xy.z, 0.0) * weights.z;
+
+	return vec4(tilt, tint);
+}
+
+float triplanar_grain(vec3 position, vec3 normal) {
+	vec3 weights = triplanar_weights(normal);
+	float yz = value_noise(position.yz * fine_grain_scale);
+	float xz = value_noise(position.xz * fine_grain_scale);
+	float xy = value_noise(position.xy * fine_grain_scale);
+	return yz * weights.x + xz * weights.y + xy * weights.z;
+}
+
+void vertex() {
+	object_position = VERTEX;
+	object_normal = NORMAL;
+}
+
+void fragment() {
+	vec3 normal = normalize(object_normal);
+	vec4 spangle_data = triplanar_spangle(object_position, normal);
+	vec3 flake_tilt = spangle_data.xyz;
+	float spangle = spangle_data.w;
+	float grain = triplanar_grain(object_position, normal);
+	vec3 view_normal = normalize(NORMAL);
+	vec3 reference_axis = abs(view_normal.y) < 0.95 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+	vec3 tangent_axis = normalize(cross(reference_axis, view_normal));
+	vec3 bitangent_axis = normalize(cross(view_normal, tangent_axis));
+	NORMAL = normalize(
+		view_normal
+		+ tangent_axis * flake_tilt.x * spangle_normal_strength
+		+ bitangent_axis * flake_tilt.y * spangle_normal_strength
+	);
+
+	vec3 zinc_color = mix(dark_zinc.rgb, bright_zinc.rgb, spangle);
+	zinc_color = mix(base_color.rgb, zinc_color, spangle_contrast);
+	zinc_color += (grain - 0.5) * fine_grain_strength;
+
+	ALBEDO = clamp(zinc_color, vec3(0.0), vec3(1.0));
+	METALLIC = metalness;
+	ROUGHNESS = clamp(surface_roughness + (1.0 - spangle) * 0.12 + grain * 0.04 - spangle * spangle_polish_variation, 0.06, 1.0);
+	SPECULAR = 0.72;
+}
+"
+
+[resource]
+resource_name = "dope_stabber_galvanized_steel"
+render_priority = 0
+shader = SubResource("Shader_galvanized_steel")
+shader_parameter/base_color = Color(0.62, 0.65, 0.64, 1)
+shader_parameter/dark_zinc = Color(0.36, 0.39, 0.39, 1)
+shader_parameter/bright_zinc = Color(0.86, 0.88, 0.84, 1)
+shader_parameter/spangle_scale = 120.0
+shader_parameter/spangle_contrast = 0.52
+shader_parameter/fine_grain_scale = 86.0
+shader_parameter/fine_grain_strength = 0.08
+shader_parameter/metalness = 1.0
+shader_parameter/surface_roughness = 0.61999998614176
+shader_parameter/triplanar_sharpness = 4.0
+shader_parameter/spangle_normal_strength = 0.3999999910592
+shader_parameter/spangle_polish_variation = 0.12

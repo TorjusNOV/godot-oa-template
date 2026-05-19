@@ -1,0 +1,129 @@
+[gd_resource type="ShaderMaterial" format=3 uid="uid://dsup4jgtkmrj7"]
+
+[sub_resource type="Shader" id="Shader_red_painted_cast_iron"]
+code = "shader_type spatial;
+render_mode depth_draw_opaque, cull_disabled, diffuse_burley, specular_schlick_ggx;
+
+uniform vec4 paint_color : source_color = vec4(0.88, 0.006, 0.004, 1.0);
+uniform vec4 dark_paint_color : source_color = vec4(0.16, 0.001, 0.002, 1.0);
+uniform vec4 sun_faded_red : source_color = vec4(1.0, 0.028, 0.01, 1.0);
+uniform float paint_variation_scale : hint_range(0.5, 30.0, 0.5) = 5.5;
+uniform float paint_variation_strength : hint_range(0.0, 1.0, 0.01) = 0.12;
+uniform float paint_saturation : hint_range(0.0, 2.0, 0.01) = 1.28;
+uniform float paint_value : hint_range(0.5, 1.8, 0.01) = 1.04;
+uniform float cast_texture_scale : hint_range(1.0, 120.0, 1.0) = 34.0;
+uniform float cast_texture_strength : hint_range(0.0, 1.0, 0.01) = 0.34;
+uniform float orange_peel_scale : hint_range(10.0, 360.0, 1.0) = 145.0;
+uniform float orange_peel_strength : hint_range(0.0, 0.5, 0.01) = 0.16;
+uniform float dark_pit_scale : hint_range(10.0, 300.0, 1.0) = 82.0;
+uniform float dark_pit_strength : hint_range(0.0, 0.5, 0.01) = 0.04;
+uniform float base_roughness : hint_range(0.0, 1.0, 0.01) = 0.5;
+uniform float roughness_variation : hint_range(0.0, 0.5, 0.01) = 0.09;
+uniform float specular_strength : hint_range(0.0, 1.0, 0.01) = 0.56;
+
+varying vec3 object_position;
+
+float hash13(vec3 p) {
+	p = fract(p * 0.1031);
+	p += dot(p, p.yzx + 33.33);
+	return fract((p.x + p.y) * p.z);
+}
+
+float value_noise(vec3 p) {
+	vec3 i = floor(p);
+	vec3 f = fract(p);
+	vec3 u = f * f * (3.0 - 2.0 * f);
+
+	float n000 = hash13(i + vec3(0.0, 0.0, 0.0));
+	float n100 = hash13(i + vec3(1.0, 0.0, 0.0));
+	float n010 = hash13(i + vec3(0.0, 1.0, 0.0));
+	float n110 = hash13(i + vec3(1.0, 1.0, 0.0));
+	float n001 = hash13(i + vec3(0.0, 0.0, 1.0));
+	float n101 = hash13(i + vec3(1.0, 0.0, 1.0));
+	float n011 = hash13(i + vec3(0.0, 1.0, 1.0));
+	float n111 = hash13(i + vec3(1.0, 1.0, 1.0));
+
+	float nx00 = mix(n000, n100, u.x);
+	float nx10 = mix(n010, n110, u.x);
+	float nx01 = mix(n001, n101, u.x);
+	float nx11 = mix(n011, n111, u.x);
+	float nxy0 = mix(nx00, nx10, u.y);
+	float nxy1 = mix(nx01, nx11, u.y);
+	return mix(nxy0, nxy1, u.z);
+}
+
+float fbm(vec3 p) {
+	float value = 0.0;
+	float amplitude = 0.5;
+	for (int i = 0; i < 5; i++) {
+		value += value_noise(p) * amplitude;
+		p = p * 2.03 + vec3(17.31, 11.73, 5.19);
+		amplitude *= 0.5;
+	}
+	return value;
+}
+
+void vertex() {
+	object_position = VERTEX;
+}
+
+void fragment() {
+	vec3 p = object_position;
+
+	float broad_variation = fbm(p * paint_variation_scale);
+	float cast_lump = fbm(p * cast_texture_scale);
+	float orange_peel = fbm(p * orange_peel_scale);
+	float pit_noise = value_noise(p * dark_pit_scale + vec3(31.7, 8.2, 19.4));
+	float pits = smoothstep(0.76, 0.97, pit_noise) * dark_pit_strength;
+
+	float paint_mix = clamp(0.92 + (broad_variation - 0.5) * paint_variation_strength, 0.0, 1.0);
+	vec3 paint = mix(dark_paint_color.rgb, paint_color.rgb, paint_mix);
+	float high_spots = smoothstep(0.58, 0.95, cast_lump);
+	paint = mix(paint, sun_faded_red.rgb, high_spots * 0.1);
+	paint += (orange_peel - 0.5) * vec3(0.018, 0.001, 0.0005);
+	paint = mix(paint, dark_paint_color.rgb, pits * 0.75);
+	float paint_luma = dot(paint, vec3(0.2126, 0.7152, 0.0722));
+	paint = mix(vec3(paint_luma), paint, paint_saturation) * paint_value;
+
+	vec3 view_normal = normalize(NORMAL);
+	vec3 reference_axis = abs(view_normal.y) < 0.95 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+	vec3 tangent_axis = normalize(cross(reference_axis, view_normal));
+	vec3 bitangent_axis = normalize(cross(view_normal, tangent_axis));
+
+	float cast_tilt_x = fbm(p * cast_texture_scale + vec3(23.1, 0.0, 9.7)) - 0.5;
+	float cast_tilt_y = fbm(p * cast_texture_scale + vec3(0.0, 41.3, 12.4)) - 0.5;
+	float peel_tilt_x = fbm(p * orange_peel_scale + vec3(7.1, 53.2, 2.0)) - 0.5;
+	float peel_tilt_y = fbm(p * orange_peel_scale + vec3(61.4, 3.9, 29.5)) - 0.5;
+	float tilt_x = cast_tilt_x * cast_texture_strength + peel_tilt_x * orange_peel_strength;
+	float tilt_y = cast_tilt_y * cast_texture_strength + peel_tilt_y * orange_peel_strength;
+
+	NORMAL = normalize(view_normal + tangent_axis * tilt_x + bitangent_axis * tilt_y);
+
+	ALBEDO = clamp(paint, vec3(0.0), vec3(1.0));
+	METALLIC = 0.0;
+	ROUGHNESS = clamp(base_roughness + (cast_lump - 0.5) * roughness_variation + orange_peel * 0.08 + pits * 0.65, 0.32, 0.88);
+	SPECULAR = specular_strength;
+	AO = clamp(1.0 - pits * 0.45 - (1.0 - cast_lump) * 0.035, 0.78, 1.0);
+}
+"
+
+[resource]
+resource_name = "gp400_red_painted_cast_iron"
+render_priority = 0
+shader = SubResource("Shader_red_painted_cast_iron")
+shader_parameter/paint_color = Color(0.64, 0, 0, 1)
+shader_parameter/dark_paint_color = Color(0.16, 0.001, 0.002, 1)
+shader_parameter/sun_faded_red = Color(1, 0.028, 0.01, 1)
+shader_parameter/paint_variation_scale = 8.0
+shader_parameter/paint_variation_strength = 0.12
+shader_parameter/paint_saturation = 0.96999997831856
+shader_parameter/paint_value = 0.55999999865888
+shader_parameter/cast_texture_scale = 106.0
+shader_parameter/cast_texture_strength = 0.0999999977648
+shader_parameter/orange_peel_scale = 360.0
+shader_parameter/orange_peel_strength = 0.07999999821184
+shader_parameter/dark_pit_scale = 82.0
+shader_parameter/dark_pit_strength = 0.04
+shader_parameter/base_roughness = 0.31999999284736
+shader_parameter/roughness_variation = 0.09
+shader_parameter/specular_strength = 0.28999999351792

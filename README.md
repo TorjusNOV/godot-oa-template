@@ -1,96 +1,64 @@
-# GodotOA Template
+# GodotOA RTX
 
-A minimal Godot 4.6 project template for the **WinCC OA + Godot** pipeline. It ships a working App Bridge IPC client so a developer can fork, rename the route, and start adding methods immediately.
+Godot 4.6 project for the WinCC OA + Godot pipeline. It hosts a Yaskawa GP400 robot scene, exposes it over the App Bridge route `godot-rtx`, and keeps robot assets, scripts, materials, and scenes in separate folders.
 
-## How It Fits Together
+For the full envelope contract and route API, see [APP_BRIDGE_PROTOCOL.md](APP_BRIDGE_PROTOCOL.md).
 
-This template is the **Godot project** in a three-piece pipeline:
-
-- **GodotManager** — host process. Launches Godot, embeds its window into the WinCC OA panel, and acts as a localhost WebSocket router on `ws://127.0.0.1:6100`.
-- **GodotEWO** — WinCC OA EWO widget. Connects to the manager and sends app requests on behalf of the panel script.
-- **This project** — the Godot app. Connects to the manager as a WebSocket client, registers a `route`, handles `app_request` messages, and pushes `app_event` notifications.
-
-```
-WinCC OA panel ── EWO ──► GodotManager ──► Godot project (this template)
-                ◄─────────              ◄──
-```
-
-For the full envelope contract and method conventions, see [APP_BRIDGE_PROTOCOL.md](APP_BRIDGE_PROTOCOL.md).
-
-## What's In The Box
+## Project Layout
 
 | Path | Purpose |
 | --- | --- |
-| [main.tscn](main.tscn) | Main scene. A `Node` root holding the `ProjectIPCBridge`. |
-| [main.gd](main.gd) | Method dispatcher. Implements example `ping` / `get_state` and the `ready` event. |
-| [project_ipc_bridge.gd](project_ipc_bridge.gd) | Generic `ProjectIpcBridge` node — WebSocket client, reconnect loop, `app_hello` registration, request parsing, response/error/event helpers. |
-| [project.godot](project.godot) | Godot 4.6 config. Borderless window, Forward+ renderer, D3D12, Jolt physics. |
-| [APP_BRIDGE_PROTOCOL.md](APP_BRIDGE_PROTOCOL.md) | Full app-plane protocol spec. |
+| [scenes/main.tscn](scenes/main.tscn) | Main scene with bridge, GP400 instance, environment, and camera. |
+| [scenes/robots/gp400.tscn](scenes/robots/gp400.tscn) | GP400 robot scene. The root node owns the `GP400Controller` script. |
+| [scenes/tools/](scenes/tools) | Runtime-loadable end effector tool scenes. |
+| [scripts/main.gd](scripts/main.gd) | App Bridge method dispatcher for robot control. |
+| [scripts/robots/gp400_controller.gd](scripts/robots/gp400_controller.gd) | Joint, base, and tool mounting controller. |
+| [scripts/project_ipc_bridge.gd](scripts/project_ipc_bridge.gd) | Generic App Bridge WebSocket client. |
+| [assets/models/robots/gp400.glb](assets/models/robots/gp400.glb) | Source GP400 model asset. |
+| [materials/robots/gp400/](materials/robots/gp400) | GP400 material resources. |
 
-## Requirements
+## Tool Mounting
 
-- Godot **4.6** (Forward+ / D3D12 on Windows).
-- For end-to-end testing: a built **GodotManager** binary and a WinCC OA project containing **GodotEWO**.
+End effectors should be separate scenes, not embedded in the GP400 scene. Add each tool as a `Node3D`-rooted `.tscn` under `scenes/tools/`, then call the `set_tool` bridge method with its `res://` path. The controller instances the scene under the robot's `ToolFlange` node, so tools can be swapped without editing the robot model.
 
-## Quickstart
+Example payload:
 
-### Run the project standalone
-
-1. Open the folder in Godot 4.6.
-2. Press **F5**.
-
-The bridge will fail to connect (no manager running) and retry every 2 s. You should see:
-
+```json
+{
+  "method": "set_tool",
+  "payload": {
+    "schema_version": 1,
+    "params": {
+      "path": "res://scenes/tools/gripper.tscn",
+      "id": "gripper"
+    }
+  }
+}
 ```
-[PROJECT_IPC] Failed to connect bridge: ws://127.0.0.1:6100 (err=...)
-```
 
-This is expected — the project is healthy; it's just waiting for a manager.
+Use an empty `path` or `"none"` to clear the mounted tool.
 
-### Run the project under GodotManager
+## Built-In Route Methods
 
-1. Start GodotManager pointing at this project (`--path <this-folder>` is what the EWO will request via `hello`).
-2. Open a WinCC OA panel containing the GodotEWO widget configured for this project.
-3. The Godot output should print `[PROJECT_IPC] Bridge connected` and the EWO should be able to issue `ping` and receive `{ ok: true, time_ms: ... }`.
+- `ping` returns `{ ok, time_ms }`.
+- `get_state` returns bridge identity, robot joint angles, base position, mounted tool state, and camera focus.
+- `set_joint` sets one joint angle in degrees.
+- `set_joints` sets all six joint angles in degrees.
+- `get_joints` returns joint angles, base position, and mounted tool state.
+- `set_base_position` moves the robot base in scene-local coordinates.
+- `set_tool` mounts or clears an end effector scene on `ToolFlange`.
+- `set_camera_target` pans the camera to a named `Node3D`; optional `zoom` sets perspective distance or orthographic size, and optional `duration` / `curve` animate the move.
 
-## Customising This Template For Your Project
+The main scene script also exposes `set_camera_target(object_name, zoom := -1.0, duration := 0.0, curve := "smooth")` for local GDScript calls.
 
-1. **Rename the route**. Open [main.tscn](main.tscn) (or the `ProjectIPCBridge` node in the editor) and change the `route` and `app_id` exports from `godot-oa-template` to your own slug (e.g. `my-feature-viewer`). The EWO must be configured with the same route.
-2. **Update the project name**. In `project.godot`, set `application/config/name` to your project's name.
-3. **Add methods**. Edit [main.gd](main.gd) and add new arms to the `match method:` block in `_on_request`. Reply with either:
-   - `ipc_bridge.send_response(correlation_id, result)`
-   - `ipc_bridge.send_error(correlation_id, code, message, data)`
-4. **Push events** from anywhere with `ipc_bridge.send_event(event_name, data)`.
-5. **Document your API** by extending [APP_BRIDGE_PROTOCOL.md](APP_BRIDGE_PROTOCOL.md) under a "Route API" section for your route.
-6. **Bump `schema_version`** when making breaking payload changes (in both `main.gd` and the bridge node defaults).
+## Running
 
-## Built-in API
+Open the folder in Godot 4.6 and press F5. Without GodotManager running, the bridge will retry `ws://127.0.0.1:6100`; that is expected for standalone work.
 
-The template implements a minimal API to validate the round-trip:
+For embedded WinCC OA use, start GodotManager pointing at this project and configure the EWO route as `godot-rtx`.
 
-- `ping` — returns `{ ok, time_ms }`.
-- `get_state` — returns project identity (`schema_version`, `app_id`, `route`, `project_name`, `time_ms`).
-- `ready` event — emitted on first successful bridge connection.
+## Conventions
 
-Full request/response shapes are in [APP_BRIDGE_PROTOCOL.md](APP_BRIDGE_PROTOCOL.md#template-route-api-route--godot-oa-template).
-
-## Exporting
-
-This template intentionally does **not** ship an `export_presets.cfg` — export paths are deployment-specific. To create one:
-
-1. **Project → Export…** in Godot.
-2. Add a Windows Desktop preset.
-3. Set `export_path` to wherever your WinCC OA project expects the binary (typically a `bin/` folder under the WinCC OA project root).
-4. Disable `binary_format/embed_pck` if you want to ship the `.pck` separately.
-
-## Project Conventions
-
-- Forward+ renderer, D3D12 backend on Windows.
-- Jolt physics (3D).
-- Borderless window with `expand` stretch — required for clean embedding under the manager.
-- Boot splash disabled.
-
-## See Also
-
-- [APP_BRIDGE_PROTOCOL.md](APP_BRIDGE_PROTOCOL.md) — envelope, handshake, error codes, template API reference.
-- GodotManager `IPC_PROTOCOL.md` — control-plane messages (process lifecycle, hwnd, resize, focus, project switch).
+- GP400 file paths use lowercase `gp400`.
+- Godot project files that must remain at the root stay at the root: `project.godot`, `export_presets.cfg`, and repository metadata.
+- Robot source assets live in `assets/`, reusable scene files in `scenes/`, scripts in `scripts/`, and materials in `materials/`.
