@@ -50,8 +50,8 @@ func _process(delta: float) -> void:
 
 	if _ws.get_ready_state() == WebSocketPeer.STATE_OPEN and !_is_connected:
 		_is_connected = true
-		bridge_connected.emit()
 		_send_app_hello()
+		bridge_connected.emit()
 		_debug("Bridge connected")
 
 	if _ws.get_ready_state() != WebSocketPeer.STATE_OPEN:
