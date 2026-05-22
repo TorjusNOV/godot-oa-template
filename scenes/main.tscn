@@ -1,0 +1,53 @@
+[gd_scene format=3 uid="uid://k3shueutmd37"]
+
+[ext_resource type="Script" uid="uid://bxslx0qijry1w" path="res://scripts/main.gd" id="1_main"]
+[ext_resource type="Script" uid="uid://bhbeepp8lxcvq" path="res://scripts/project_ipc_bridge.gd" id="2_bridge"]
+[ext_resource type="PackedScene" uid="uid://c2fojedexojpl" path="res://scenes/robots/gp400.tscn" id="3_gp400"]
+[ext_resource type="Script" uid="uid://dq24cgji8ddsy" path="res://scripts/camera_controller.gd" id="5_cam"]
+[ext_resource type="PackedScene" uid="uid://ct3eetrj7x7p6" path="res://scenes/tools/dope_stabber.tscn" id="5_tbgi4"]
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_main"]
+sky_top_color = Color(0.38, 0.45, 0.55, 1)
+sky_horizon_color = Color(0.65, 0.68, 0.7, 1)
+ground_bottom_color = Color(0.15, 0.16, 0.18, 1)
+ground_horizon_color = Color(0.65, 0.68, 0.7, 1)
+
+[sub_resource type="Sky" id="Sky_main"]
+sky_material = SubResource("ProceduralSkyMaterial_main")
+
+[sub_resource type="Environment" id="Environment_main"]
+background_mode = 2
+sky = SubResource("Sky_main")
+ambient_light_source = 3
+ambient_light_color = Color(1, 1, 1, 1)
+ambient_light_energy = 0.6
+tonemap_mode = 2
+glow_enabled = true
+
+[node name="Main" type="Node" unique_id=1148375538]
+script = ExtResource("1_main")
+
+[node name="ProjectIPCBridge" type="Node" parent="." unique_id=1582437107]
+script = ExtResource("2_bridge")
+route = "godot-rtx"
+app_id = "godot-rtx"
+
+[node name="GP400" parent="." unique_id=1915393803 instance=ExtResource("3_gp400")]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=1162025444]
+environment = SubResource("Environment_main")
+
+[node name="SunLight" type="DirectionalLight3D" parent="." unique_id=623053623]
+transform = Transform3D(0.66465276, -0.71130323, 0.22865784, 0.1400517, 0.41922396, 0.8970156, -0.73390895, -0.56418, 0.37825763, 0, 4, 0)
+shadow_enabled = true
+
+[node name="Camera3D" type="Camera3D" parent="." unique_id=1961279834]
+transform = Transform3D(1, 0, 0, 0, -4.371139e-08, 1, 0, -1, -4.371139e-08, 0.048398018, 2.992305, 1.0434994)
+projection = 1
+current = true
+fov = 55.0
+size = 4.805
+script = ExtResource("5_cam")
+
+[node name="DopeStabber" parent="." unique_id=1486260046 instance=ExtResource("5_tbgi4")]
+transform = Transform3D(-1, 0, 8.742278e-08, 0, 1, 0, -8.742278e-08, 0, -1, -0.004064083, 2.1908102, 2.3004622)

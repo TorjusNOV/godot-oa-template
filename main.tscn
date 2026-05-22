@@ -1,11 +1,53 @@
 [gd_scene format=3 uid="uid://dwwm7bbwhmdk"]
 
-[ext_resource type="Script" path="res://main.gd" id="1_main"]
-[ext_resource type="Script" path="res://project_ipc_bridge.gd" id="2_bridge"]
+[ext_resource type="Script" uid="uid://bxslx0qijry1w" path="res://main.gd" id="1_main"]
+[ext_resource type="Script" uid="uid://bhbeepp8lxcvq" path="res://project_ipc_bridge.gd" id="2_bridge"]
+[ext_resource type="PackedScene" uid="uid://c2fojedexojpl" path="res://gp_400.tscn" id="3_gp400"]
+[ext_resource type="Script" path="res://gp400_controller.gd" id="4_ctrl"]
+[ext_resource type="Script" path="res://camera_controller.gd" id="5_cam"]
 
-[node name="Main" type="Node"]
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_main"]
+sky_top_color = Color(0.38, 0.45, 0.55, 1)
+sky_horizon_color = Color(0.65, 0.68, 0.7, 1)
+ground_bottom_color = Color(0.15, 0.16, 0.18, 1)
+ground_horizon_color = Color(0.65, 0.68, 0.7, 1)
+
+[sub_resource type="Sky" id="Sky_main"]
+sky_material = SubResource("ProceduralSkyMaterial_main")
+
+[sub_resource type="Environment" id="Environment_main"]
+background_mode = 2
+sky = SubResource("Sky_main")
+ambient_light_source = 3
+ambient_light_color = Color(1, 1, 1, 1)
+ambient_light_energy = 0.6
+tonemap_mode = 2
+glow_enabled = true
+
+[node name="Main" type="Node" unique_id=1148375538]
 script = ExtResource("1_main")
 
-[node name="ProjectIPCBridge" type="Node" parent="."]
+[node name="ProjectIPCBridge" type="Node" parent="." unique_id=1582437107]
 script = ExtResource("2_bridge")
-enabled = true
+route = "godot-rtx"
+app_id = "godot-rtx"
+
+[node name="GP400" parent="." unique_id=1915393803 instance=ExtResource("3_gp400")]
+
+[node name="GP400Controller" type="Node" parent="." unique_id=677305686]
+script = ExtResource("4_ctrl")
+gp400_path = NodePath("../GP400")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=1162025444]
+environment = SubResource("Environment_main")
+
+[node name="SunLight" type="DirectionalLight3D" parent="." unique_id=623053623]
+transform = Transform3D(0.707107, -0.5, 0.5, 0, 0.707107, 0.707107, -0.707107, -0.5, 0.5, 0, 4, 0)
+light_energy = 1.2
+shadow_enabled = true
+
+[node name="Camera3D" type="Camera3D" parent="." unique_id=1961279834]
+transform = Transform3D(0.7071068, -0.30151105, 0.6396023, 0, 0.9045342, 0.42640102, -0.7071068, -0.30151105, 0.6396023, 2.4451747, 2.992305, 3)
+current = true
+fov = 55.0
+script = ExtResource("5_cam")

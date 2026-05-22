@@ -1,0 +1,121 @@
+[gd_resource type="ShaderMaterial" format=3 uid="uid://cwk3xuk3s57xe"]
+
+[sub_resource type="Shader" id="Shader_black_painted_aluminum"]
+code = "shader_type spatial;
+render_mode depth_draw_opaque, cull_disabled, diffuse_burley, specular_schlick_ggx;
+
+uniform vec4 paint_color : source_color = vec4(0.018, 0.019, 0.020, 1.0);
+uniform vec4 dark_paint_color : source_color = vec4(0.003, 0.003, 0.004, 1.0);
+uniform vec4 worn_high_spot_color : source_color = vec4(0.095, 0.098, 0.10, 1.0);
+uniform float broad_variation_scale : hint_range(0.5, 30.0, 0.5) = 5.0;
+uniform float broad_variation_strength : hint_range(0.0, 1.0, 0.01) = 0.18;
+uniform float fine_grain_scale : hint_range(10.0, 360.0, 1.0) = 170.0;
+uniform float fine_grain_strength : hint_range(0.0, 0.35, 0.01) = 0.10;
+uniform float orange_peel_scale : hint_range(10.0, 360.0, 1.0) = 120.0;
+uniform float orange_peel_strength : hint_range(0.0, 0.5, 0.01) = 0.10;
+uniform float scuff_scale : hint_range(2.0, 120.0, 1.0) = 28.0;
+uniform float scuff_strength : hint_range(0.0, 0.4, 0.01) = 0.08;
+uniform float base_roughness : hint_range(0.0, 1.0, 0.01) = 0.46;
+uniform float roughness_variation : hint_range(0.0, 0.5, 0.01) = 0.10;
+uniform float specular_strength : hint_range(0.0, 1.0, 0.01) = 0.55;
+
+varying vec3 object_position;
+
+float hash13(vec3 p) {
+	p = fract(p * 0.1031);
+	p += dot(p, p.yzx + 33.33);
+	return fract((p.x + p.y) * p.z);
+}
+
+float value_noise(vec3 p) {
+	vec3 i = floor(p);
+	vec3 f = fract(p);
+	vec3 u = f * f * (3.0 - 2.0 * f);
+
+	float n000 = hash13(i + vec3(0.0, 0.0, 0.0));
+	float n100 = hash13(i + vec3(1.0, 0.0, 0.0));
+	float n010 = hash13(i + vec3(0.0, 1.0, 0.0));
+	float n110 = hash13(i + vec3(1.0, 1.0, 0.0));
+	float n001 = hash13(i + vec3(0.0, 0.0, 1.0));
+	float n101 = hash13(i + vec3(1.0, 0.0, 1.0));
+	float n011 = hash13(i + vec3(0.0, 1.0, 1.0));
+	float n111 = hash13(i + vec3(1.0, 1.0, 1.0));
+
+	float nx00 = mix(n000, n100, u.x);
+	float nx10 = mix(n010, n110, u.x);
+	float nx01 = mix(n001, n101, u.x);
+	float nx11 = mix(n011, n111, u.x);
+	float nxy0 = mix(nx00, nx10, u.y);
+	float nxy1 = mix(nx01, nx11, u.y);
+	return mix(nxy0, nxy1, u.z);
+}
+
+float fbm(vec3 p) {
+	float value = 0.0;
+	float amplitude = 0.5;
+	for (int i = 0; i < 5; i++) {
+		value += value_noise(p) * amplitude;
+		p = p * 2.07 + vec3(11.7, 23.3, 5.9);
+		amplitude *= 0.5;
+	}
+	return value;
+}
+
+void vertex() {
+	object_position = VERTEX;
+}
+
+void fragment() {
+	vec3 p = object_position;
+
+	float broad = fbm(p * broad_variation_scale);
+	float grain = fbm(p * fine_grain_scale);
+	float orange_peel = fbm(p * orange_peel_scale);
+	float scuff = smoothstep(0.68, 0.96, fbm(p * scuff_scale + vec3(19.2, 3.1, 41.8))) * scuff_strength;
+
+	float paint_mix = clamp(0.78 + (broad - 0.5) * broad_variation_strength, 0.0, 1.0);
+	vec3 paint = mix(dark_paint_color.rgb, paint_color.rgb, paint_mix);
+	paint += (grain - 0.5) * fine_grain_strength * vec3(0.035, 0.036, 0.038);
+	paint = mix(paint, worn_high_spot_color.rgb, scuff);
+	paint += (orange_peel - 0.5) * vec3(0.012, 0.012, 0.013);
+
+	vec3 view_normal = normalize(NORMAL);
+	vec3 reference_axis = abs(view_normal.y) < 0.95 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+	vec3 tangent_axis = normalize(cross(reference_axis, view_normal));
+	vec3 bitangent_axis = normalize(cross(view_normal, tangent_axis));
+
+	float grain_tilt_x = fbm(p * fine_grain_scale + vec3(7.4, 17.1, 2.0)) - 0.5;
+	float grain_tilt_y = fbm(p * fine_grain_scale + vec3(31.2, 5.6, 13.8)) - 0.5;
+	float peel_tilt_x = fbm(p * orange_peel_scale + vec3(3.5, 47.0, 8.1)) - 0.5;
+	float peel_tilt_y = fbm(p * orange_peel_scale + vec3(53.8, 2.2, 29.4)) - 0.5;
+	float tilt_x = grain_tilt_x * fine_grain_strength + peel_tilt_x * orange_peel_strength;
+	float tilt_y = grain_tilt_y * fine_grain_strength + peel_tilt_y * orange_peel_strength;
+
+	NORMAL = normalize(view_normal + tangent_axis * tilt_x + bitangent_axis * tilt_y);
+
+	ALBEDO = clamp(paint, vec3(0.0), vec3(1.0));
+	METALLIC = 0.0;
+	ROUGHNESS = clamp(base_roughness + (orange_peel - 0.5) * roughness_variation + grain * 0.05 + scuff * 0.18, 0.28, 0.78);
+	SPECULAR = specular_strength;
+	AO = clamp(0.96 + (broad - 0.5) * 0.05 - scuff * 0.05, 0.82, 1.0);
+}
+"
+
+[resource]
+resource_name = "gp400_black_painted_aluminum"
+render_priority = 0
+shader = SubResource("Shader_black_painted_aluminum")
+shader_parameter/paint_color = Color(0.018, 0.019, 0.02, 1)
+shader_parameter/dark_paint_color = Color(0.003, 0.003, 0.004, 1)
+shader_parameter/worn_high_spot_color = Color(0.095, 0.098, 0.1, 1)
+shader_parameter/broad_variation_scale = 5.0
+shader_parameter/broad_variation_strength = 0.18
+shader_parameter/fine_grain_scale = 170.0
+shader_parameter/fine_grain_strength = 0.1
+shader_parameter/orange_peel_scale = 120.0
+shader_parameter/orange_peel_strength = 0.1
+shader_parameter/scuff_scale = 28.0
+shader_parameter/scuff_strength = 0.08
+shader_parameter/base_roughness = 0.46
+shader_parameter/roughness_variation = 0.1
+shader_parameter/specular_strength = 0.55

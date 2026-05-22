@@ -1,0 +1,15 @@
+[gd_scene format=3 uid="uid://ct3eetrj7x7p6"]
+
+[ext_resource type="PackedScene" uid="uid://c6jplet0hxedi" path="res://assets/models/tools/dope_stabber.glb" id="1_17eii"]
+[ext_resource type="Material" uid="uid://daw8o4mtqf5do" path="res://materials/tools/dope_stabber/dope_stabber_stainless_steel.tres" id="2_ys067"]
+
+[node name="DopeStabber" unique_id=1486260046 instance=ExtResource("1_17eii")]
+
+[node name="18539123_002_dopestab 2" parent="." index="0" unique_id=1666375964]
+surface_material_override/0 = ExtResource("2_ys067")
+
+[node name="ToolTipBoxDoper" type="Marker3D" parent="." index="1" unique_id=1905746470]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.16651061, -0.3062516, -0.17424193)
+
+[node name="ToolTipPinDoper" type="Marker3D" parent="." index="2" unique_id=2038327417]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.16527784, -0.0016879886, -0.2794316)
